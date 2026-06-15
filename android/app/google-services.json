@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "705049800728",
+    "project_id": "flutter-line-app-c64c3",
+    "storage_bucket": "flutter-line-app-c64c3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:705049800728:android:026c963c1c556fed32136d",
+        "android_client_info": {
+          "package_name": "com.example.flutter_line_application_2"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCtLFvAZqdYNuL-CPwllrutV3MK0fPSKOw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
