@@ -1,127 +1,284 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'firebase_options.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-
   runApp(const WorkBoardApp());
 }
+
+/* =========================
+   APP ROOT
+========================= */
 
 class WorkBoardApp extends StatelessWidget {
   const WorkBoardApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'Clinic Task Board',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primary),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: const AuthGate(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
+/* =========================
+   AUTH GATE
+========================= */
 
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return const LoginPage();
+        }
+        return const TeamListPage();
+      },
+    );
+  }
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+/* =========================
+   COLORS
+========================= */
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+class AppColors {
+  static const primary = Color(0xFF2F80ED);
+  static const primaryDark = Color(0xFF1C5FB8);
+}
+
+/* =========================
+   LOGIN PAGE
+========================= */
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final emailController = TextEditingController();
+  final passController = TextEditingController();
+
+  bool loading = false;
+
+  Future<void> login() async {
+    try {
+      setState(() => loading = true);
+
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: emailController.text.trim(),
+        password: passController.text.trim(),
+      );
+    } on FirebaseAuthException catch (e) {
+      showError(e.message ?? e.code);
+    } finally {
+      setState(() => loading = false);
+    }
+  }
+
+  Future<void> register() async {
+    final password = passController.text.trim();
+
+    // 🔥 ここが重要（弱パスワード対策）
+    if (password.length < 6) {
+      showError('パスワードは6文字以上にしてください');
+      return;
+    }
+
+    try {
+      setState(() => loading = true);
+
+      await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: emailController.text.trim(),
+        password: password,
+      );
+    } on FirebaseAuthException catch (e) {
+      showError(e.message ?? e.code);
+    } finally {
+      setState(() => loading = false);
+    }
+  }
+
+  void showError(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Text('Clinic Task Board', style: TextStyle(fontSize: 24)),
+            TextField(
+              controller: emailController,
+              decoration: const InputDecoration(labelText: 'Email'),
+            ),
+            TextField(
+              controller: passController,
+              decoration: const InputDecoration(labelText: 'Password'),
+              obscureText: true,
+            ),
+            const SizedBox(height: 20),
+
+            if (loading) const CircularProgressIndicator(),
+
+            if (!loading) ...[
+              ElevatedButton(onPressed: login, child: const Text('Login')),
+              TextButton(onPressed: register, child: const Text('Register')),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/* =========================
+   TEAM LIST
+========================= */
+
+class TeamListPage extends StatelessWidget {
+  const TeamListPage({super.key});
+
+  Future<void> createTeam() async {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+
+    final doc = FirebaseFirestore.instance.collection('teams').doc();
+
+    await doc.set({
+      'name': 'New Team',
+      'memberIds': [uid],
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    await doc.collection('members').doc(uid).set({
+      'role': 'owner',
+      'joinedAt': FieldValue.serverTimestamp(),
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+
     return Scaffold(
       appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+        title: const Text('Teams'),
+        actions: [
+          IconButton(onPressed: createTeam, icon: const Icon(Icons.add)),
+        ],
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
-        ),
+      body: StreamBuilder(
+        stream: FirebaseFirestore.instance
+            .collection('teams')
+            .where('memberIds', arrayContains: uid)
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          final docs = snapshot.data!.docs;
+
+          return ListView(
+            children: docs.map((doc) {
+              return ListTile(
+                title: Text(doc['name']),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => TaskPage(teamId: doc.id)),
+                  );
+                },
+              );
+            }).toList(),
+          );
+        },
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    );
+  }
+}
+
+/* =========================
+   TASK PAGE
+========================= */
+
+class TaskPage extends StatelessWidget {
+  final String teamId;
+
+  const TaskPage({super.key, required this.teamId});
+
+  Future<void> addTask() async {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+
+    await FirebaseFirestore.instance
+        .collection('teams')
+        .doc(teamId)
+        .collection('tasks')
+        .add({
+          'title': 'New Task',
+          'description': '',
+          'status': 'todo',
+          'createdBy': uid,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Tasks'),
+        actions: [IconButton(onPressed: addTask, icon: const Icon(Icons.add))],
+      ),
+      body: StreamBuilder(
+        stream: FirebaseFirestore.instance
+            .collection('teams')
+            .doc(teamId)
+            .collection('tasks')
+            .orderBy('createdAt', descending: true)
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          final tasks = snapshot.data!.docs;
+
+          return ListView(
+            children: tasks.map((t) {
+              return ListTile(
+                title: Text(t['title']),
+                subtitle: Text(t['status']),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete),
+                  onPressed: () async {
+                    await t.reference.delete();
+                  },
+                ),
+              );
+            }).toList(),
+          );
+        },
       ),
     );
   }

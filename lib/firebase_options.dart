@@ -56,7 +56,6 @@ class DefaultFirebaseOptions {
     projectId: 'flutter-line-app-c64c3',
     storageBucket: 'flutter-line-app-c64c3.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyDVsBfQzVV57Hpzgnb7jwRoBQALggOl0BA',
     appId: '1:705049800728:ios:1575ce46b313ee1232136d',
@@ -65,7 +64,6 @@ class DefaultFirebaseOptions {
     storageBucket: 'flutter-line-app-c64c3.firebasestorage.app',
     iosBundleId: 'com.example.flutterLineApplication2',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyDVsBfQzVV57Hpzgnb7jwRoBQALggOl0BA',
     appId: '1:705049800728:ios:1575ce46b313ee1232136d',
